@@ -1,0 +1,141 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { Camera, Images, ClipboardList, LayoutDashboard, History, Download, MapPin, Plus, Save, Trash2, UserRound, AlertTriangle, Settings, Sprout, Volume2, VolumeX, CalendarCheck } from 'lucide-react'
+
+type Category = 'Mentah'|'Matang'|'Lewat matang'|'Busuk'|'Tangkai panjang'
+type RecordItem = {id:string;checker:string;harvester:string;date:string;time:string;afdeling:string;block:string;tph:string;counts:Record<Category,number>;total:number;lat?:number;lng?:number;accuracy?:number;photo?:string;originalPhoto?:string;photoTime?:string;source:'camera'|'gallery';sync:'local'}
+const CATS:Category[]=['Mentah','Matang','Lewat matang','Busuk','Tangkai panjang']
+const DEFAULT_CHECKERS=['Adi','Checker 2','Checker 3']
+const DEFAULT_HARVESTERS=['Pemanen 1','Pemanen 2','Pemanen 3','Pemanen 4','Pemanen 5']
+const DEFAULT_AFD=['AE','AF','AG']
+const DEFAULT_BLOCKS=['A-01','A-02','A-03','A-04','A-05']
+const emptyCounts=():Record<Category,number>=>({'Mentah':0,'Matang':0,'Lewat matang':0,'Busuk':0,'Tangkai panjang':0})
+const readRecords=():RecordItem[]=>{try{return JSON.parse(localStorage.getItem('tph-records')||'[]')}catch{return []}}
+const today=()=>new Date().toISOString().slice(0,10)
+const fmt=(d:string)=>new Date(d+'T00:00:00').toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})
+const id=()=>crypto.randomUUID?.()||String(Date.now())+Math.random()
+
+export default function App(){
+ const [checker,setChecker]=useState(localStorage.getItem('tph-checker')||'Adi')
+ const [checkers,setCheckers]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-checkers')||'null')||DEFAULT_CHECKERS)
+ const [harvesters,setHarvesters]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-harvesters')||'null')||DEFAULT_HARVESTERS)
+ const [afdelings,setAfdelings]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-afdelings')||'null')||DEFAULT_AFD)
+ const [blocks,setBlocks]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-blocks')||'null')||DEFAULT_BLOCKS)
+ const [attended,setAttended]=useState(localStorage.getItem('tph-attendance')==='active')
+ const [intro,setIntro]=useState(sessionStorage.getItem('tph-intro-seen')!=='yes')
+ const [sound,setSound]=useState(localStorage.getItem('tph-sound')!=='off')
+ const [records,setRecords]=useState<RecordItem[]>(readRecords)
+ const [page,setPage]=useState<'dashboard'|'input'|'history'|'settings'>('dashboard')
+ const [harvester,setHarvester]=useState(DEFAULT_HARVESTERS[0])
+ const [afdeling,setAfdeling]=useState('AE')
+ const [block,setBlock]=useState(DEFAULT_BLOCKS[0])
+ const [tph,setTph]=useState('')
+ const [counts,setCounts]=useState<Record<Category,number>>(emptyCounts())
+ const [photo,setPhoto]=useState<string>('')
+ const [original,setOriginal]=useState<string>('')
+ const [source,setSource]=useState<'camera'|'gallery'>('camera')
+ const [gps,setGps]=useState<{lat:number;lng:number;accuracy:number}|null>(null)
+ const [gpsStatus,setGpsStatus]=useState('Belum diambil')
+ const [busy,setBusy]=useState(false)
+ const [notice,setNotice]=useState('')
+ const cameraRef=useRef<HTMLInputElement>(null), galleryRef=useRef<HTMLInputElement>(null)
+ const total=useMemo(()=>CATS.reduce((s,c)=>s+counts[c],0),[counts])
+ const mine=records.filter(r=>r.checker===checker)
+ useEffect(()=>{localStorage.setItem('tph-checker',checker)},[checker])
+ useEffect(()=>{localStorage.setItem('tph-checkers',JSON.stringify(checkers));localStorage.setItem('tph-harvesters',JSON.stringify(harvesters));localStorage.setItem('tph-afdelings',JSON.stringify(afdelings));localStorage.setItem('tph-blocks',JSON.stringify(blocks))},[checkers,harvesters,afdelings,blocks])
+ useEffect(()=>{localStorage.setItem('tph-records',JSON.stringify(records))},[records])
+ const getGPS=()=>new Promise<{lat:number;lng:number;accuracy:number}|null>(resolve=>{
+   if(!navigator.geolocation){setGpsStatus('GPS tidak didukung');resolve(null);return}
+   setGpsStatus('Mengambil lokasi…')
+   navigator.geolocation.getCurrentPosition(p=>{const g={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};setGps(g);setGpsStatus(`Akurasi ±${Math.round(g.accuracy)} m`);resolve(g)},()=>{setGpsStatus('Izin GPS ditolak / lokasi tidak tersedia');resolve(null)},{enableHighAccuracy:true,timeout:15000,maximumAge:0})
+ })
+ const watermark=async(file:File,who:string,g:{lat:number;lng:number;accuracy:number}|null,dt:Date)=>{
+   const url=URL.createObjectURL(file)
+   const img=new Image()
+   await new Promise<void>((res,rej)=>{img.onload=()=>res();img.onerror=()=>rej();img.src=url})
+   const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight
+   const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0)
+   const scale=Math.max(1,canvas.width/900), pad=18*scale, line=27*scale
+   const stamp=[`CHECKER: ${who}`,`PEMANEN: ${harvester}`,`AFD: ${afdeling} | BLOK: ${block} | TPH: ${tph||'-'}`,`WAKTU INPUT: ${dt.toLocaleString('id-ID')}`,g?`GPS: ${g.lat.toFixed(6)}, ${g.lng.toFixed(6)} (±${Math.round(g.accuracy)} m)`:'GPS: TIDAK TERSEDIA']
+   const boxH=stamp.length*line+pad*1.6
+   ctx.fillStyle='rgba(0,0,0,.72)';ctx.fillRect(0,canvas.height-boxH,canvas.width,boxH)
+   ctx.fillStyle='#fff';ctx.font=`600 ${18*scale}px Arial`;ctx.textBaseline='top'
+   stamp.forEach((s,i)=>ctx.fillText(s,pad,canvas.height-boxH+pad/2+i*line,canvas.width-pad*2))
+   URL.revokeObjectURL(url)
+   return canvas.toDataURL('image/jpeg',.88)
+ }
+ const onPhoto=async(e:ChangeEvent<HTMLInputElement>,kind:'camera'|'gallery')=>{
+   const f=e.target.files?.[0];if(!f)return
+   setBusy(true);setSource(kind)
+   try{
+     const dt=new Date()
+     const g=await getGPS()
+     const originalUrl=await new Promise<string>(res=>{const r=new FileReader();r.onload=()=>res(String(r.result));r.readAsDataURL(f)})
+     const marked=await watermark(f,checker,g,dt)
+     setOriginal(originalUrl);setPhoto(marked);setNotice('Foto berhasil diberi watermark. Periksa hasilnya sebelum menyimpan.')
+   }catch{setNotice('Foto gagal diproses. Coba gunakan foto lain.')}
+   finally{setBusy(false);e.target.value=''}
+ }
+ const save=()=>{
+   if(!tph.trim()){setNotice('Nomor TPH wajib diisi.');return}
+   if(!photo){setNotice('Ambil foto atau pilih foto bukti terlebih dahulu.');return}
+   if(total<1){setNotice('Isi jumlah janjang pada minimal satu kategori.');return}
+   const now=new Date()
+   const item:RecordItem={id:id(),checker,harvester,date:today(),time:now.toLocaleTimeString('id-ID'),afdeling,block,tph:tph.trim(),counts,total,lat:gps?.lat,lng:gps?.lng,accuracy:gps?.accuracy,photo,originalPhoto:original,photoTime:now.toISOString(),source,sync:'local'}
+   setRecords(prev=>[item,...prev]);setCounts(emptyCounts());setTph('');setPhoto('');setOriginal('');setGps(null);setPage('history');setNotice('Pemeriksaan tersimpan di perangkat ini.')
+ }
+ const exportCSV=()=>{
+   const rows=[['Tanggal','Jam','Checker','Pemanen','Afdeling','Blok','TPH',...CATS,'Total','Latitude','Longitude'],...mine.map(r=>[r.date,r.time,r.checker,r.harvester,r.afdeling,r.block,r.tph,...CATS.map(c=>r.counts[c]),r.total,r.lat??'',r.lng??''])]
+   const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n')
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`rekap-grading-${checker}-${today()}.csv`;a.click();URL.revokeObjectURL(a.href)
+ }
+ const startAttendance=()=>{localStorage.setItem('tph-attendance','active');setAttended(true);setNotice(`Absensi dimulai: ${checker}`)}
+ const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')}
+ const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
+ const remove=(rid:string)=>{if(confirm('Hapus catatan pemeriksaan ini?'))setRecords(p=>p.filter(r=>r.id!==rid))}
+ return <div className="app">
+  {intro&&<div className="splash"><div className="splash-mark"><Sprout size={58}/></div><div className="splash-title">GRADING TPH</div><div className="splash-sub">CHECKER</div><p>PALM OIL HARVEST GRADING SYSTEM</p><strong>Created by Adi Plasma Checker</strong><small>VERSION 2.0</small><button className="primary splash-enter" onClick={()=>{setIntro(false);sessionStorage.setItem('tph-intro-seen','yes');if(sound){try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;const c=new Ctx();[523,659,784].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.0001,c.currentTime+i*.13);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+i*.13+.03);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+i*.13+.28);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.13);o.stop(c.currentTime+i*.13+.3)})}catch{}}}}>Masuk Aplikasi <Volume2 size={17}/></button><button className="splash-mute" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} Suara pembuka {sound?'aktif':'mati'}</button></div>}
+  {!attended&& !intro&&<div className="attendance-screen"><div className="attendance-card"><div className="splash-mark small-mark"><CalendarCheck size={35}/></div><span className="eyebrow">ABSENSI HARIAN</span><h1>Mulai bertugas</h1><p>Masukkan identitas checker sebelum melakukan pemeriksaan.</p><label>Nama Checker</label><select value={checker} onChange={e=>setChecker(e.target.value)}>{checkers.map(n=><option key={n}>{n}</option>)}</select><div className="attendance-date">{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div><button className="primary big" onClick={startAttendance}>Mulai Absensi</button></div></div>}
+  {attended&&!intro&&<>
+  <header><div className="brand"><div className="brand-icon">🌴</div><div><b>GRADING TPH</b><small>CHECKER FIELD APP</small></div></div><div className="profile"><UserRound size={17}/><select value={checker} onChange={e=>setChecker(e.target.value)} aria-label="Pilih Checker">{checkers.map(n=><option key={n}>{n}</option>)}</select></div></header>
+  <main>
+   {page==='dashboard'&&<><section className="hero"><div><span className="eyebrow">DASHBOARD CHECKER</span><h1>Halo, {checker} 👋</h1><p>Ringkasan pemeriksaan TPH milikmu.</p><span className="session-pill">● Sesi absensi aktif</span></div><div className="date-pill">{fmt(today())}</div></section>
+    <div className="stats"><div className="stat"><span>TPH diperiksa</span><b>{mine.filter(r=>r.date===today()).length}</b></div><div className="stat"><span>Total janjang</span><b>{mine.filter(r=>r.date===today()).reduce((s,r)=>s+r.total,0)}</b></div></div>
+    <button className="primary big" onClick={()=>setPage('input')}><Plus size={19}/> Input Grading TPH</button>
+    <section className="panel"><div className="panel-head"><h2>Aktivitas terbaru</h2><button className="link" onClick={()=>setPage('history')}>Lihat semua</button></div>{mine.slice(0,4).length?mine.slice(0,4).map(r=><RecordRow key={r.id} r={r}/>):<Empty text="Belum ada pemeriksaan. Mulai dengan input TPH pertama."/>}</section>
+   </>}
+   {page==='input'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Input Grading</h1><p>Catat hasil pemeriksaan satu TPH.</p></div></section>
+    <section className="panel form">
+     <h2>Identitas pemeriksaan</h2>
+     <label>Checker</label><input value={checker} readOnly/>
+     <label>Nama pemanen</label><select value={harvester} onChange={e=>setHarvester(e.target.value)}>{harvesters.map(n=><option key={n}>{n}</option>)}</select>
+     <div className="two"><div><label>Afdeling</label><select value={afdeling} onChange={e=>setAfdeling(e.target.value)}>{afdelings.map(n=><option key={n}>{n}</option>)}</select></div><div><label>Blok</label><select value={block} onChange={e=>setBlock(e.target.value)}>{blocks.map(n=><option key={n}>{n}</option>)}</select></div></div>
+     <label>Nomor TPH</label><input inputMode="numeric" placeholder="Contoh: 001" value={tph} onChange={e=>setTph(e.target.value)}/>
+     <div className="divider"/>
+     <div className="row-between"><h2>Jumlah janjang</h2><span className="total-chip">Total {total}</span></div>
+     <p className="muted tiny">Masukkan jumlah tiap kategori. Tangkai panjang dihitung sebagai kategori terpisah.</p>
+     {CATS.map(c=><div className="count-row" key={c}><b>{c}</b><div className="stepper"><button onClick={()=>setCounts(p=>({...p,[c]:Math.max(0,p[c]-1)}))}>−</button><input aria-label={c} type="number" min="0" value={counts[c]} onChange={e=>setCounts(p=>({...p,[c]:Math.max(0,Number(e.target.value)||0)}))}/><button onClick={()=>setCounts(p=>({...p,[c]:p[c]+1}))}>+</button></div></div>)}
+     <div className="divider"/>
+     <h2>Bukti foto</h2><p className="muted tiny">Watermark memuat Checker, pemanen, afdeling, blok, TPH, waktu input, dan GPS.</p>
+     <div className="gps"><MapPin size={18}/><div><b>Lokasi GPS</b><small>{gpsStatus}</small></div></div>
+     <div className="photo-actions"><button className="secondary" onClick={()=>cameraRef.current?.click()}><Camera/> Kamera</button><button className="secondary" onClick={()=>galleryRef.current?.click()}><Images/> Galeri</button></div>
+     <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e=>onPhoto(e,'camera')}/>
+     <input ref={galleryRef} type="file" accept="image/*" hidden onChange={e=>onPhoto(e,'gallery')}/>
+     {busy&&<p className="muted">Memproses foto dan mengambil GPS…</p>}
+     {photo&&<div className="preview"><img src={photo}/><button className="remove-photo" onClick={()=>{setPhoto('');setOriginal('')}}>Hapus foto</button></div>}
+     <button className="primary big" disabled={busy} onClick={save}><Save size={18}/> Simpan pemeriksaan</button>
+     <p className="footnote"><AlertTriangle size={14}/> Versi awal menyimpan data dan foto di perangkat ini saja.</p>
+    </section>
+   </>}
+   {page==='settings'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Pengaturan Admin</h1><p>Kelola data pilihan aplikasi di perangkat ini.</p></div></section><section className="panel admin-panel">{([['Checker',checkers,'checker'],['Pemanen',harvesters,'harvester'],['Afdeling',afdelings,'afdeling'],['Blok',blocks,'block']] as const).map(([title,items,kind])=><div className="admin-group" key={kind}><div className="panel-head"><h2>{title}</h2><button className="secondary small" onClick={()=>addItem(kind)}>＋ Tambah</button></div><div className="admin-chips">{items.map(item=><button className="admin-chip" key={item} onClick={()=>{if(confirm(`Hapus ${item}?`)){const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.filter(x=>x!==item))}}}>{item} ×</button>)}</div></div>)}<div className="divider"/><button className="secondary big" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2/>:<VolumeX/>} Suara pembuka: {sound?'Aktif':'Mati'}</button><button className="secondary big" onClick={endAttendance}>Akhiri sesi absensi</button></section></>}
+   {page==='history'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Riwayat Grading</h1><p>Hanya data milik {checker} yang ditampilkan.</p></div></section>
+    <div className="history-tools"><span>{mine.length} catatan</span><button className="secondary small" onClick={exportCSV}><Download size={16}/> Ekspor CSV</button></div>
+    <section className="panel">{mine.length?mine.map(r=><div className="record-wrap" key={r.id}><RecordRow r={r}/><div className="record-detail">{r.photo&&<img src={r.photo}/>}<div><small>{r.harvester} · {r.afdeling}/{r.block} · TPH {r.tph}</small><b>{CATS.map(c=>`${c}: ${r.counts[c]}`).join(' • ')}</b>{r.lat&&<small>GPS {r.lat.toFixed(6)}, {r.lng?.toFixed(6)} (±{Math.round(r.accuracy||0)} m)</small>}</div><button className="icon-btn" onClick={()=>remove(r.id)} aria-label="Hapus"><Trash2 size={16}/></button></div></div>):<Empty text="Belum ada catatan grading untuk Checker ini."/>}</section>
+   </>}
+   {notice&&<div className="toast" onClick={()=>setNotice('')}>{notice} <b>×</b></div>}
+  </main>
+  <nav><button className={page==='dashboard'?'active':''} onClick={()=>setPage('dashboard')}><LayoutDashboard/><span>Beranda</span></button><button className={page==='input'?'active':''} onClick={()=>setPage('input')}><ClipboardList/><span>Input</span></button><button className={page==='history'?'active':''} onClick={()=>setPage('history')}><History/><span>Riwayat</span></button><button className={page==='settings'?'active':''} onClick={()=>setPage('settings')}><Settings/><span>Admin</span></button></nav>
+  </>}
+ </div>
+}
+function RecordRow({r}:{r:RecordItem}){return <div className="record-row"><div className="record-icon"><ClipboardList size={18}/></div><div className="record-main"><b>TPH {r.tph} · Blok {r.block}</b><small>{fmt(r.date)} · {r.time} · {r.checker}</small></div><div className="record-total"><b>{r.total}</b><small>Janjang</small></div></div>}
+function Empty({text}:{text:string}){return <div className="empty"><ClipboardList size={30}/><p>{text}</p></div>}

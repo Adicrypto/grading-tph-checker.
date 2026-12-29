@@ -1,0 +1,9 @@
+{
+  "name": "Grading TPH Checker",
+  "short_name": "Grading TPH",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#173b2d",
+  "description": "Pencatatan grading TPH offline-first"
+}
