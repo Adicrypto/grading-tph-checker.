@@ -1,4 +1,6 @@
+import { getRecords, saveRecord, migrateRecords, deleteRecord } from './db';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { Geolocation } from '@capacitor/geolocation';
 import { Camera, Images, ClipboardList, LayoutDashboard, History, Download, MapPin, Plus, Save, Trash2, UserRound, AlertTriangle, Settings, Sprout, Volume2, VolumeX, CalendarCheck } from 'lucide-react'
 
 type Category = 'Mentah'|'Matang'|'Lewat matang'|'Busuk'|'Tangkai panjang'
@@ -23,7 +25,8 @@ export default function App(){
  const [attended,setAttended]=useState(localStorage.getItem('tph-attendance')==='active')
  const [intro,setIntro]=useState(sessionStorage.getItem('tph-intro-seen')!=='yes')
  const [sound,setSound]=useState(localStorage.getItem('tph-sound')!=='off')
- const [records,setRecords]=useState<RecordItem[]>(readRecords)
+ const [records,setRecords]=useState<RecordItem[]>([])
+ const [recordsLoaded,setRecordsLoaded]=useState(false)
  const [page,setPage]=useState<'dashboard'|'input'|'history'|'settings'>('dashboard')
  const [harvester,setHarvester]=useState(DEFAULT_HARVESTERS[0])
  const [afdeling,setAfdeling]=useState('AE')
@@ -42,18 +45,53 @@ export default function App(){
  const mine=records.filter(r=>r.checker===checker)
  useEffect(()=>{localStorage.setItem('tph-checker',checker)},[checker])
  useEffect(()=>{localStorage.setItem('tph-checkers',JSON.stringify(checkers));localStorage.setItem('tph-harvesters',JSON.stringify(harvesters));localStorage.setItem('tph-afdelings',JSON.stringify(afdelings));localStorage.setItem('tph-blocks',JSON.stringify(blocks))},[checkers,harvesters,afdelings,blocks])
- useEffect(()=>{localStorage.setItem('tph-records',JSON.stringify(records))},[records])
- const getGPS=()=>new Promise<{lat:number;lng:number;accuracy:number}|null>(resolve=>{
-   if(!navigator.geolocation){setGpsStatus('GPS tidak didukung');resolve(null);return}
-   setGpsStatus('Mengambil lokasi…')
-   navigator.geolocation.getCurrentPosition(p=>{const g={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};setGps(g);setGpsStatus(`Akurasi ±${Math.round(g.accuracy)} m`);resolve(g)},()=>{setGpsStatus('Izin GPS ditolak / lokasi tidak tersedia');resolve(null)},{enableHighAccuracy:true,timeout:15000,maximumAge:0})
- })
+ useEffect(()=>{
+  let active=true;
+  const loadRecords=async()=>{
+    try{
+      const legacy=readRecords();
+      if(legacy.length) await migrateRecords(legacy);
+      const saved=await getRecords();
+      if(active) setRecords(saved as RecordItem[]);
+      if(active) setRecordsLoaded(true);
+    }catch(error){
+      console.error('Gagal memuat riwayat:',error);
+      if(active) setNotice('Gagal memuat riwayat. Data lama tetap dipertahankan. Periksa penyimpanan perangkat.');
+    }
+  };
+  void loadRecords();
+  return ()=>{active=false};
+},[])
+ const getGPS=async():Promise<{lat:number;lng:number;accuracy:number}|null>=>{
+  try{
+    setGpsStatus('Meminta izin lokasi Android...');
+    const permission=await Geolocation.requestPermissions();
+    if(permission.location!=='granted'){
+      setGpsStatus('Izin GPS belum diberikan');
+      return null;
+    }
+    setGpsStatus('Mengambil lokasi...');
+    const p=await Geolocation.getCurrentPosition({
+      enableHighAccuracy:true,
+      timeout:20000,
+      maximumAge:0
+    });
+    const g={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};
+    setGps(g);
+    setGpsStatus('Akurasi ±'+Math.round(g.accuracy)+' m');
+    return g;
+  }catch(e){
+    setGpsStatus('GPS gagal. Periksa izin dan aktifkan lokasi.');
+    return null;
+  }
+};
+
  const watermark=async(file:File,who:string,g:{lat:number;lng:number;accuracy:number}|null,dt:Date)=>{
    const url=URL.createObjectURL(file)
    const img=new Image()
    await new Promise<void>((res,rej)=>{img.onload=()=>res();img.onerror=()=>rej();img.src=url})
-   const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight
-   const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0)
+   const canvas=document.createElement('canvas');const ratio=Math.min(1,900/img.naturalWidth);canvas.width=Math.round(img.naturalWidth*ratio);canvas.height=Math.round(img.naturalHeight*ratio)
+   const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0,canvas.width,canvas.height)
    const scale=Math.max(1,canvas.width/900), pad=18*scale, line=27*scale
    const stamp=[`CHECKER: ${who}`,`PEMANEN: ${harvester}`,`AFD: ${afdeling} | BLOK: ${block} | TPH: ${tph||'-'}`,`WAKTU INPUT: ${dt.toLocaleString('id-ID')}`,g?`GPS: ${g.lat.toFixed(6)}, ${g.lng.toFixed(6)} (±${Math.round(g.accuracy)} m)`:'GPS: TIDAK TERSEDIA']
    const boxH=stamp.length*line+pad*1.6
@@ -75,13 +113,25 @@ export default function App(){
    }catch{setNotice('Foto gagal diproses. Coba gunakan foto lain.')}
    finally{setBusy(false);e.target.value=''}
  }
- const save=()=>{
+ const save=async()=>{
+   if(!recordsLoaded){setNotice('Riwayat masih dimuat. Tunggu sebentar.');return}
    if(!tph.trim()){setNotice('Nomor TPH wajib diisi.');return}
    if(!photo){setNotice('Ambil foto atau pilih foto bukti terlebih dahulu.');return}
    if(total<1){setNotice('Isi jumlah janjang pada minimal satu kategori.');return}
-   const now=new Date()
-   const item:RecordItem={id:id(),checker,harvester,date:today(),time:now.toLocaleTimeString('id-ID'),afdeling,block,tph:tph.trim(),counts,total,lat:gps?.lat,lng:gps?.lng,accuracy:gps?.accuracy,photo,originalPhoto:original,photoTime:now.toISOString(),source,sync:'local'}
-   setRecords(prev=>[item,...prev]);setCounts(emptyCounts());setTph('');setPhoto('');setOriginal('');setGps(null);setPage('history');setNotice('Pemeriksaan tersimpan di perangkat ini.')
+   setBusy(true);
+   try{
+     const now=new Date();
+     const item:RecordItem={id:id(),checker,harvester,date:today(),time:now.toLocaleTimeString('id-ID'),afdeling,block,tph:tph.trim(),counts,total,lat:gps?.lat,lng:gps?.lng,accuracy:gps?.accuracy,photo,originalPhoto:original,photoTime:now.toISOString(),source,sync:'local'};
+     await saveRecord(item);
+     setRecords(prev=>[item,...prev]);
+     setCounts(emptyCounts());setTph('');setPhoto('');setOriginal('');setGps(null);
+     setPage('history');setNotice('Pemeriksaan berhasil disimpan di perangkat ini.');
+   }catch(error){
+     console.error('Gagal menyimpan pemeriksaan:',error);
+     setNotice('Gagal menyimpan. Periksa ruang penyimpanan perangkat lalu coba lagi.');
+   }finally{
+     setBusy(false);
+   }
  }
  const exportCSV=()=>{
    const rows=[['Tanggal','Jam','Checker','Pemanen','Afdeling','Blok','TPH',...CATS,'Total','Latitude','Longitude'],...mine.map(r=>[r.date,r.time,r.checker,r.harvester,r.afdeling,r.block,r.tph,...CATS.map(c=>r.counts[c]),r.total,r.lat??'',r.lng??''])]
@@ -91,7 +141,17 @@ export default function App(){
  const startAttendance=()=>{localStorage.setItem('tph-attendance','active');setAttended(true);setNotice(`Absensi dimulai: ${checker}`)}
  const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')}
  const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
- const remove=(rid:string)=>{if(confirm('Hapus catatan pemeriksaan ini?'))setRecords(p=>p.filter(r=>r.id!==rid))}
+ const remove=async(rid:string)=>{
+   if(!confirm('Hapus catatan pemeriksaan ini?'))return;
+   try{
+     await deleteRecord(rid);
+     setRecords(p=>p.filter(r=>r.id!==rid));
+     setNotice('Catatan berhasil dihapus.');
+   }catch(error){
+     console.error('Gagal menghapus catatan:',error);
+     setNotice('Catatan gagal dihapus. Silakan coba lagi.');
+   }
+ }
  return <div className="app">
   {intro&&<div className="splash"><div className="splash-mark"><Sprout size={58}/></div><div className="splash-title">GRADING TPH</div><div className="splash-sub">CHECKER</div><p>PALM OIL HARVEST GRADING SYSTEM</p><strong>Created by Adi Plasma Checker</strong><small>VERSION 2.0</small><button className="primary splash-enter" onClick={()=>{setIntro(false);sessionStorage.setItem('tph-intro-seen','yes');if(sound){try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;const c=new Ctx();[523,659,784].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.0001,c.currentTime+i*.13);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+i*.13+.03);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+i*.13+.28);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.13);o.stop(c.currentTime+i*.13+.3)})}catch{}}}}>Masuk Aplikasi <Volume2 size={17}/></button><button className="splash-mute" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} Suara pembuka {sound?'aktif':'mati'}</button></div>}
   {!attended&& !intro&&<div className="attendance-screen"><div className="attendance-card"><div className="splash-mark small-mark"><CalendarCheck size={35}/></div><span className="eyebrow">ABSENSI HARIAN</span><h1>Mulai bertugas</h1><p>Masukkan identitas checker sebelum melakukan pemeriksaan.</p><label>Nama Checker</label><select value={checker} onChange={e=>setChecker(e.target.value)}>{checkers.map(n=><option key={n}>{n}</option>)}</select><div className="attendance-date">{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div><button className="primary big" onClick={startAttendance}>Mulai Absensi</button></div></div>}
