@@ -1,4 +1,3 @@
-O
 ext {
     minSdkVersion = 26
     compileSdkVersion = 35
