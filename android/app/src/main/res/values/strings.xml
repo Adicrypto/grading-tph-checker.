@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Grading TPH Checker</string>
+    <string name="title_activity_main">Grading TPH Checker</string>
+    <string name="package_name">id.gradingtph.checker</string>
+    <string name="custom_url_scheme">id.gradingtph.checker</string>
+</resources>
