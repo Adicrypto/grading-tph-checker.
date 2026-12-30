@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Download, Users, Blocks, FileText, CalendarDays, MapPin } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 
 type Category = 'Mentah' | 'Matang' | 'Lewat matang' | 'Busuk' | 'Tangkai panjang';
 
@@ -94,6 +96,27 @@ export default function Reports({ records, checker, afdelings }: Props) {
     } as Record<Category, number>
   }), [grouped]);
 
+
+  const savePDF = async (doc: jsPDF, filename: string) => {
+    try {
+      const base64 = doc.output('datauristring').split(',')[1];
+      const saved = await Filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: Directory.Cache
+      });
+      await Share.share({
+        title: filename,
+        text: 'Laporan Grading TPH',
+        url: saved.uri,
+        dialogTitle: 'Simpan atau bagikan PDF'
+      });
+    } catch (error) {
+      console.error('Gagal menyimpan PDF:', error);
+      alert('PDF gagal disimpan: ' + String(error));
+    }
+  };
+
   const exportPDF = () => {
     const doc = new jsPDF({ orientation: 'landscape' });
     const title = mode === 'harvester' ? 'REKAP PER PEMANEN' : 'REKAP PER BLOK';
@@ -130,7 +153,7 @@ export default function Reports({ records, checker, afdelings }: Props) {
       footStyles: { fillColor: [22, 131, 78] }
     });
 
-    doc.save(`rekap-${mode}-${date || 'semua'}-${checker}.pdf`);
+    void savePDF(doc, `rekap-${mode}-${date || 'semua'}-${checker}.pdf`);
   };
 
   const exportGPSPDF = () => {
@@ -179,7 +202,7 @@ export default function Reports({ records, checker, afdelings }: Props) {
       headStyles: { fillColor: [21, 54, 91] }
     });
 
-    doc.save(`laporan-gps-${date || 'semua'}-${checker}.pdf`);
+    void savePDF(doc, `laporan-gps-${date || 'semua'}-${checker}.pdf`);
   };
 
   return (

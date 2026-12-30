@@ -73,16 +73,24 @@ const handleBackup=async()=>{
   try{
     const data=await exportBackup();
     const filename=`backup-grading-tph-${today()}.json`;
-    await Filesystem.writeFile({
-      path:`GradingTPH/${filename}`,
+
+    const saved=await Filesystem.writeFile({
+      path:filename,
       data:JSON.stringify(data,null,2),
-      encoding:Encoding.UTF8,
-      directory:Directory.Documents,
-      recursive:true
+      directory:Directory.Cache,
+      encoding:Encoding.UTF8
     });
-    setNotice('Backup berhasil disimpan di Documents/GradingTPH.');
+
+    await Share.share({
+      title:filename,
+      text:'Backup data Grading TPH Checker',
+      url:saved.uri,
+      dialogTitle:'Simpan atau bagikan backup'
+    });
+
+    setNotice('File backup siap dibagikan atau disimpan.');
   }catch(error){
-    console.error(error);
+    console.error('Backup gagal:',error);
     setNotice('Backup gagal: '+String(error));
   }
 };
@@ -175,7 +183,43 @@ const handleImport=async(file:File)=>{
    const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n')
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`rekap-grading-${checker}-${today()}.csv`;a.click();URL.revokeObjectURL(a.href)
  }
- const startAttendance=()=>{
+ const playStartupSound=(enabled=true)=>{
+  if(!enabled)return;
+  try{
+    const Ctx=window.AudioContext||(window as any).webkitAudioContext;
+    if(!Ctx)return;
+    const context=new Ctx();
+    void context.resume();
+    [523,659,784].forEach((frequency,index)=>{
+      const oscillator=context.createOscillator();
+      const gain=context.createGain();
+      const time=context.currentTime+index*0.15;
+      oscillator.type='sine';
+      oscillator.frequency.value=frequency;
+      gain.gain.setValueAtTime(0.0001,time);
+      gain.gain.exponentialRampToValueAtTime(0.12,time+0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001,time+0.3);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(time);
+      oscillator.stop(time+0.32);
+    });
+    window.setTimeout(()=>{void context.close()},1600);
+  }catch(error){
+    console.error('Suara pembuka gagal:',error);
+  }
+};
+
+const toggleSound=()=>{
+  setSound(current=>{
+    const next=!current;
+    localStorage.setItem('tph-sound',next?'on':'off');
+    if(next)playStartupSound(true);
+    return next;
+  });
+};
+
+const startAttendance=()=>{
   localStorage.setItem('tph-attendance','active');
   setAttended(true);
 
