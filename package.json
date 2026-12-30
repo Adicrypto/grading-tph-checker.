@@ -12,7 +12,9 @@
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "latest",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/geolocation": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
     "@vitejs/plugin-react": "latest",
     "idb": "^8.0.4",
     "lucide-react": "latest",

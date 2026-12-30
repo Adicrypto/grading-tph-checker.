@@ -1,6 +1,8 @@
 import { getRecords, saveRecord, migrateRecords, deleteRecord, exportBackup, importBackup } from './db';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Geolocation } from '@capacitor/geolocation';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { Camera, Images, ClipboardList, LayoutDashboard, History, Download, MapPin, Plus, Save, Trash2, UserRound, AlertTriangle, Settings, Sprout, Volume2, VolumeX, CalendarCheck } from 'lucide-react'
 
 type Category = 'Mentah'|'Matang'|'Lewat matang'|'Busuk'|'Tangkai panjang'
@@ -66,14 +68,20 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
 const handleBackup=async()=>{
   try{
     const data=await exportBackup();
-    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
-    a.href=url;
-    a.download=`backup-grading-tph-${today()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setNotice('Backup berhasil dibuat.');
+    const filename=`backup-grading-tph-${today()}.json`;
+    const result=await Filesystem.writeFile({
+      path:filename,
+      data:JSON.stringify(data,null,2),
+      directory:Directory.Cache,
+
+    });
+    await Share.share({
+      title:'Backup Grading TPH Checker',
+      text:'Simpan file backup data Grading TPH Checker.',
+      url:result.uri,
+      dialogTitle:'Simpan Backup'
+    });
+    setNotice('File backup berhasil dibuat. Pilih tempat penyimpanan.');
   }catch(error){
     console.error(error);
     setNotice('Backup gagal dibuat.');
