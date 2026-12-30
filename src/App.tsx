@@ -84,7 +84,7 @@ const handleBackup=async()=>{
     setNotice('File backup berhasil dibuat. Pilih tempat penyimpanan.');
   }catch(error){
     console.error(error);
-    setNotice('Backup gagal dibuat.');
+    setNotice('Backup gagal: '+String(error));
   }
 };
 
