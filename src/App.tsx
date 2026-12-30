@@ -69,20 +69,14 @@ const handleBackup=async()=>{
   try{
     const data=await exportBackup();
     const filename=`backup-grading-tph-${today()}.json`;
-    const result=await Filesystem.writeFile({
-      path:filename,
+    await Filesystem.writeFile({
+      path:`GradingTPH/${filename}`,
       data:JSON.stringify(data,null,2),
       encoding:Encoding.UTF8,
-      directory:Directory.Cache,
-
+      directory:Directory.Documents,
+      recursive:true
     });
-    await Share.share({
-      title:'Backup Grading TPH Checker',
-      text:'Simpan file backup data Grading TPH Checker.',
-      url:result.uri,
-      dialogTitle:'Simpan Backup'
-    });
-    setNotice('File backup berhasil dibuat. Pilih tempat penyimpanan.');
+    setNotice('Backup berhasil disimpan di Documents/GradingTPH.');
   }catch(error){
     console.error(error);
     setNotice('Backup gagal: '+String(error));
