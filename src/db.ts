@@ -55,3 +55,26 @@ export async function deleteRecord(id: string) {
   const db = await dbPromise;
   await db.delete('records', id);
 }
+export async function exportBackup() {
+  const records = await getRecords();
+
+  return {
+    app: 'Grading TPH Checker',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    records,
+  };
+}
+
+export async function importBackup(data: any) {
+  if (
+    !data ||
+    data.app !== 'Grading TPH Checker' ||
+    !Array.isArray(data.records)
+  ) {
+    throw new Error('File backup tidak valid');
+  }
+
+  await migrateRecords(data.records);
+  return data.records.length;
+}

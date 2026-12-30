@@ -1,4 +1,4 @@
-import { getRecords, saveRecord, migrateRecords, deleteRecord } from './db';
+import { getRecords, saveRecord, migrateRecords, deleteRecord, exportBackup, importBackup } from './db';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Geolocation } from '@capacitor/geolocation';
 import { Camera, Images, ClipboardList, LayoutDashboard, History, Download, MapPin, Plus, Save, Trash2, UserRound, AlertTriangle, Settings, Sprout, Volume2, VolumeX, CalendarCheck } from 'lucide-react'
@@ -63,6 +63,35 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
   void loadRecords();
   return ()=>{active=false};
 },[])
+const handleBackup=async()=>{
+  try{
+    const data=await exportBackup();
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=`backup-grading-tph-${today()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice('Backup berhasil dibuat.');
+  }catch(error){
+    console.error(error);
+    setNotice('Backup gagal dibuat.');
+  }
+};
+
+const handleImport=async(file:File)=>{
+  try{
+    const data=JSON.parse(await file.text());
+    const count=await importBackup(data);
+    const saved=await getRecords();
+    setRecords(saved as RecordItem[]);
+    setNotice(`${count} catatan backup berhasil diproses.`);
+  }catch(error){
+    console.error(error);
+    setNotice('Impor gagal. Periksa file backup.');
+  }
+};
  const getGPS=async():Promise<{lat:number;lng:number;accuracy:number}|null>=>{
   try{
     setGpsStatus('Meminta izin lokasi Android...');
@@ -186,9 +215,27 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
      <button className="primary big" disabled={busy} onClick={save}><Save size={18}/> Simpan pemeriksaan</button>
      <p className="footnote"><AlertTriangle size={14}/> Versi awal menyimpan data dan foto di perangkat ini saja.</p>
     </section>
-   </>}
-   {page==='settings'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Pengaturan Admin</h1><p>Kelola data pilihan aplikasi di perangkat ini.</p></div></section><section className="panel admin-panel">{([['Checker',checkers,'checker'],['Pemanen',harvesters,'harvester'],['Afdeling',afdelings,'afdeling'],['Blok',blocks,'block']] as const).map(([title,items,kind])=><div className="admin-group" key={kind}><div className="panel-head"><h2>{title}</h2><button className="secondary small" onClick={()=>addItem(kind)}>＋ Tambah</button></div><div className="admin-chips">{items.map(item=><button className="admin-chip" key={item} onClick={()=>{if(confirm(`Hapus ${item}?`)){const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.filter(x=>x!==item))}}}>{item} ×</button>)}</div></div>)}<div className="divider"/><button className="secondary big" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2/>:<VolumeX/>} Suara pembuka: {sound?'Aktif':'Mati'}</button><button className="secondary big" onClick={endAttendance}>Akhiri sesi absensi</button></section></>}
-   {page==='history'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Riwayat Grading</h1><p>Hanya data milik {checker} yang ditampilkan.</p></div></section>
+   </>}{page==='settings'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Pengaturan Admin</h1><p>Kelola data pilihan aplikasi di perangkat ini.</p></div></section><section className="panel admin-panel"><button className="secondary big" onClick={handleBackup}>
+  <Download/> Backup Data
+</button>
+
+<label className="secondary big">
+  <Download/> Impor Backup
+  <input
+    type="file"
+    accept=".json,application/json"
+    style={{display:'none'}}
+    onChange={e=>{
+      const file=e.target.files?.[0];
+      if(file) void handleImport(file);
+      e.target.value='';
+    }}
+  />
+</label>
+
+<button className="secondary big" onClick={endAttendance}>
+  Akhiri sesi absensi
+</button></section></>} {page==='history'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Riwayat Grading</h1><p>Hanya data milik {checker} yang ditampilkan.</p></div></section>
     <div className="history-tools"><span>{mine.length} catatan</span><button className="secondary small" onClick={exportCSV}><Download size={16}/> Ekspor CSV</button></div>
     <section className="panel">{mine.length?mine.map(r=><div className="record-wrap" key={r.id}><RecordRow r={r}/><div className="record-detail">{r.photo&&<img src={r.photo} onClick={()=>setPreviewPhoto(r.photo!)} style={{cursor:'zoom-in'}}/>}<div><small>{r.harvester} · {r.afdeling}/{r.block} · TPH {r.tph}</small><b>{CATS.map(c=>`${c}: ${r.counts[c]}`).join(' • ')}</b>{r.lat&&<small>GPS {r.lat.toFixed(6)}, {r.lng?.toFixed(6)} (±{Math.round(r.accuracy||0)} m)</small>}</div><button className="icon-btn" onClick={()=>remove(r.id)} aria-label="Hapus"><Trash2 size={16}/></button></div></div>):<Empty text="Belum ada catatan grading untuk Checker ini."/>}</section>
    </>}
