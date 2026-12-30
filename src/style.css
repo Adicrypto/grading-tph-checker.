@@ -115,3 +115,42 @@ nav button.active{color:#16834e}
 .gps-coordinate{display:flex;flex-direction:column;gap:5px;padding:12px 0;border-bottom:1px solid #ddd}
 .gps-coordinate small{opacity:.7}
 @media(min-width:600px){body{padding:20px 0}.app{border-radius:20px;overflow:hidden;box-shadow:0 10px 50px #14251a15;min-height:calc(100vh - 40px)}header{border-radius:20px 20px 0 0}nav{bottom:20px;border-radius:0 0 20px 20px}}
+
+/* V3 - REPORTS */
+.reports-page .panel>label{display:block;margin:12px 0 6px;font-size:11px;font-weight:800;color:#52677c}
+.reports-page .panel>input,.reports-page .panel>select{width:100%;min-height:44px;padding:10px 12px;border:1px solid #d9e3ed;border-radius:11px;background:#fbfcfe;font:inherit;color:#233b52}
+.report-tabs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+.report-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 7px;border:1px solid #dce6ef;border-radius:12px;background:#f3f6fa;color:#52677c;font-size:12px;font-weight:800}
+.report-tabs button.active{background:#e8f5ed;border-color:#16834e;color:#16834e}
+.report-row{padding:14px 0;border-bottom:1px solid #edf1f5}
+.report-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.report-heading b{font-size:13px;color:#1d3b56}
+.report-heading strong{font-size:13px;color:#16834e}
+.report-row>small{display:block;color:#8291a0;font-size:10px;margin-top:5px}
+.report-categories{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
+.report-categories span{padding:8px;background:#f3f6f9;border-radius:8px;color:#687b8d;font-size:10px}
+.report-categories b{color:#24445f}
+.report-total{display:flex;flex-direction:column;gap:5px;background:#eaf5ee;padding:14px;border-radius:12px;margin-top:14px;color:#176b42}
+.report-total strong{font-size:21px}
+.report-total small{font-size:10px;color:#547e65}
+
+/* V3 - INPUT GRADING */
+.form h2{font-size:15px;color:#183957;font-weight:900}
+.form .count-row{padding:13px 0;min-height:62px}
+.form .count-row>b{font-size:13px;color:#28445d}
+.form .stepper{gap:9px}
+.form .stepper button{width:43px;height:43px;border-radius:13px;font-size:23px;background:#e7f4eb;border:1px solid #cce7d5;color:#147546}
+.form .stepper input{width:57px;height:43px;border:1px solid #dce6ef;border-radius:11px;background:#f7f9fc;color:#173b5e;font-size:17px;font-weight:900}
+.form .gps{background:#edf5fb;border:1px solid #d6e7f4;border-radius:14px;padding:14px}
+.form .photo-actions button{min-height:47px}
+.form .preview{padding:5px;background:#f1f5f8;border-radius:14px}
+.form .preview img{border-radius:11px}
+.form>label{font-size:11px;letter-spacing:.2px}
+.form .total-chip{font-size:13px;padding:9px 14px}
+.form>h2:not(:first-child){margin-top:18px}
+.form .footnote{margin-top:12px}
+@media(max-width:380px){
+ .form .stepper{gap:5px}
+ .form .stepper button{width:38px;height:40px}
+ .form .stepper input{width:47px}
+}

@@ -6,6 +6,7 @@ import { Share } from '@capacitor/share';
 import { Camera, Images, ClipboardList, LayoutDashboard, History, Download, MapPin, Plus, Save, Trash2, UserRound, AlertTriangle, Settings, Sprout, Volume2, VolumeX, CalendarCheck } from 'lucide-react'
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
+import Reports from './Reports';
 
 type Category = 'Mentah'|'Matang'|'Lewat matang'|'Busuk'|'Tangkai panjang'
 type RecordItem = {id:string;checker:string;harvester:string;date:string;time:string;afdeling:string;block:string;tph:string;counts:Record<Category,number>;total:number;lat?:number;lng?:number;accuracy?:number;photo?:string;originalPhoto?:string;photoTime?:string;source:'camera'|'gallery';sync:'local'}
@@ -31,7 +32,7 @@ export default function App(){
  const [sound,setSound]=useState(localStorage.getItem('tph-sound')!=='off')
  const [records,setRecords]=useState<RecordItem[]>([])
  const [recordsLoaded,setRecordsLoaded]=useState(false)
- const [page,setPage]=useState<'dashboard'|'input'|'history'|'settings'|'map'>('dashboard')
+ const [page,setPage]=useState<'dashboard'|'input'|'history'|'settings'|'map'|'reports'>('dashboard')
  const [harvester,setHarvester]=useState(DEFAULT_HARVESTERS[0])
  const [afdeling,setAfdeling]=useState('AE')
  const [block,setBlock]=useState(DEFAULT_BLOCKS[0])
@@ -174,7 +175,29 @@ const handleImport=async(file:File)=>{
    const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n')
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`rekap-grading-${checker}-${today()}.csv`;a.click();URL.revokeObjectURL(a.href)
  }
- const startAttendance=()=>{localStorage.setItem('tph-attendance','active');setAttended(true);setNotice(`Absensi dimulai: ${checker}`)}
+ const startAttendance=()=>{
+  localStorage.setItem('tph-attendance','active');
+  setAttended(true);
+
+  const hour=new Date().getHours();
+  const greeting=hour>=4&&hour<11?'Selamat pagi':
+    hour>=11&&hour<15?'Selamat siang':
+    hour>=15&&hour<18?'Selamat sore':'Selamat malam';
+
+  setNotice(`Absensi dimulai: ${checker}`);
+
+  if(sound&&'speechSynthesis' in window){
+    window.speechSynthesis.cancel();
+    const utterance=new SpeechSynthesisUtterance(
+      `${greeting}, ${checker}. Selamat bertugas. Semoga pekerjaan hari ini berjalan lancar.`
+    );
+    utterance.lang='id-ID';
+    utterance.rate=0.9;
+    utterance.pitch=1;
+    utterance.volume=1;
+    window.speechSynthesis.speak(utterance);
+  }
+}
  const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')}
  const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
  const remove=async(rid:string)=>{
@@ -221,14 +244,14 @@ const handleImport=async(file:File)=>{
      <button className="primary big" disabled={busy} onClick={save}><Save size={18}/> Simpan pemeriksaan</button>
      <p className="footnote"><AlertTriangle size={14}/> Versi awal menyimpan data dan foto di perangkat ini saja.</p>
     </section>
-   </>}{page==='settings'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Pengaturan Admin</h1><p>Kelola data pilihan aplikasi di perangkat ini.</p></div></section><section className="panel admin-panel">{([['Checker',checkers,'checker'],['Pemanen',harvesters,'harvester'],['Afdeling',afdelings,'afdeling'],['Blok',blocks,'block']] as const).map(([title,items,kind])=><div className="admin-group" key={kind}><div className="panel-head"><h2>{title}</h2><button className="secondary small" onClick={()=>addItem(kind)}>＋ Tambah</button></div><div className="admin-chips">{items.map(item=><button className="admin-chip" key={item} onClick={()=>{if(confirm(`Hapus ${item}?`)){const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.filter(x=>x!==item))}}}>{item} ×</button>)}</div></div>)}<div className="divider"/><button className="secondary big" onClick={handleBackup}><Download/> Backup Data</button><label className="secondary big"><Download/> Impor Backup<input type="file" accept=".json,application/json" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)void handleImport(file);e.target.value='';}}/></label><button className="secondary big" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2/>:<VolumeX/>} Suara pembuka: {sound?'Aktif':'Mati'}</button><button className="secondary big" onClick={endAttendance}>Akhiri sesi absensi</button></section></>}{page==='map'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Peta GPS TPH</h1><p>Lokasi pemeriksaan milik {checker}.</p></div></section><section className="panel"><div className="panel-head"><h2>Lokasi tersimpan</h2><b>{gpsMine.length} titik</b></div>{gpsMine.length?<><div style={{height:360,width:'100%',borderRadius:12,overflow:'hidden'}}><MapContainer center={[gpsMine[0].lat!,gpsMine[0].lng!]} zoom={16} scrollWheelZoom style={{height:'100%',width:'100%'}}><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{gpsMine.map(r=><CircleMarker key={r.id} center={[r.lat!,r.lng!]} radius={9} pathOptions={{color:'#16834a',fillColor:'#20a464',fillOpacity:0.85}}><Popup><b>TPH {r.tph}</b><br/>Blok {r.block}<br/>Afdeling {r.afdeling}<br/>Pemanen: {r.harvester}<br/>Janjang: {r.total}<br/>{r.date} {r.time}<br/>GPS: {r.lat!.toFixed(6)}, {r.lng!.toFixed(6)}</Popup></CircleMarker>)}</MapContainer></div><div className="gps-list">{gpsMine.map(r=><div className="record-wrap" key={r.id}><RecordRow r={r}/><small className="muted">GPS: {r.lat!.toFixed(6)}, {r.lng!.toFixed(6)} · TPH {r.tph}</small></div>)}</div></>:<Empty text="Belum ada catatan grading dengan koordinat GPS. Aktifkan GPS saat menyimpan pemeriksaan."/ >}</section></>}{page==='history'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Riwayat Grading</h1><p>Hanya data milik {checker} yang ditampilkan.</p></div></section>
+   </>}{page==='reports'&&<Reports records={mine} checker={checker} afdelings={afdelings}/>}{page==='settings'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Pengaturan Admin</h1><p>Kelola data pilihan aplikasi di perangkat ini.</p></div></section><section className="panel admin-panel">{([['Checker',checkers,'checker'],['Pemanen',harvesters,'harvester'],['Afdeling',afdelings,'afdeling'],['Blok',blocks,'block']] as const).map(([title,items,kind])=><div className="admin-group" key={kind}><div className="panel-head"><h2>{title}</h2><button className="secondary small" onClick={()=>addItem(kind)}>＋ Tambah</button></div><div className="admin-chips">{items.map(item=><button className="admin-chip" key={item} onClick={()=>{if(confirm(`Hapus ${item}?`)){const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.filter(x=>x!==item))}}}>{item} ×</button>)}</div></div>)}<div className="divider"/><button className="secondary big" onClick={handleBackup}><Download/> Backup Data</button><label className="secondary big"><Download/> Impor Backup<input type="file" accept=".json,application/json" style={{display:'none'}} onChange={e=>{const file=e.target.files?.[0];if(file)void handleImport(file);e.target.value='';}}/></label><button className="secondary big" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2/>:<VolumeX/>} Suara pembuka: {sound?'Aktif':'Mati'}</button><button className="secondary big" onClick={endAttendance}>Akhiri sesi absensi</button></section></>}{page==='map'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Peta GPS TPH</h1><p>Lokasi pemeriksaan milik {checker}.</p></div></section><section className="panel"><div className="panel-head"><h2>Lokasi tersimpan</h2><b>{gpsMine.length} titik</b></div>{gpsMine.length?<><div style={{height:360,width:'100%',borderRadius:12,overflow:'hidden'}}><MapContainer center={[gpsMine[0].lat!,gpsMine[0].lng!]} zoom={16} scrollWheelZoom style={{height:'100%',width:'100%'}}><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{gpsMine.map(r=><CircleMarker key={r.id} center={[r.lat!,r.lng!]} radius={9} pathOptions={{color:'#16834a',fillColor:'#20a464',fillOpacity:0.85}}><Popup><b>TPH {r.tph}</b><br/>Blok {r.block}<br/>Afdeling {r.afdeling}<br/>Pemanen: {r.harvester}<br/>Janjang: {r.total}<br/>{r.date} {r.time}<br/>GPS: {r.lat!.toFixed(6)}, {r.lng!.toFixed(6)}</Popup></CircleMarker>)}</MapContainer></div><div className="gps-list">{gpsMine.map(r=><div className="record-wrap" key={r.id}><RecordRow r={r}/><small className="muted">GPS: {r.lat!.toFixed(6)}, {r.lng!.toFixed(6)} · TPH {r.tph}</small></div>)}</div></>:<Empty text="Belum ada catatan grading dengan koordinat GPS. Aktifkan GPS saat menyimpan pemeriksaan."/ >}</section></>}{page==='history'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Riwayat Grading</h1><p>Hanya data milik {checker} yang ditampilkan.</p></div></section>
     <div className="history-tools"><span>{mine.length} catatan</span><button className="secondary small" onClick={exportCSV}><Download size={16}/> Ekspor CSV</button></div>
     <section className="panel">{mine.length?mine.map(r=><div className="record-wrap" key={r.id}><RecordRow r={r}/><div className="record-detail">{r.photo&&<img src={r.photo} onClick={()=>setPreviewPhoto(r.photo!)} style={{cursor:'zoom-in'}}/>}<div><small>{r.harvester} · {r.afdeling}/{r.block} · TPH {r.tph}</small><b>{CATS.map(c=>`${c}: ${r.counts[c]}`).join(' • ')}</b>{r.lat&&<small>GPS {r.lat.toFixed(6)}, {r.lng?.toFixed(6)} (±{Math.round(r.accuracy||0)} m)</small>}</div><button className="icon-btn" onClick={()=>remove(r.id)} aria-label="Hapus"><Trash2 size={16}/></button></div></div>):<Empty text="Belum ada catatan grading untuk Checker ini."/>}</section>
    </>}
 {previewPhoto&&<PhotoZoom src={previewPhoto} onClose={()=>setPreviewPhoto(null)}/>}
    {notice&&<div className="toast" onClick={()=>setNotice('')}>{notice} <b>×</b></div>}
   </main>
-  <nav><button className={page==='dashboard'?'active':''} onClick={()=>setPage('dashboard')}><LayoutDashboard/><span>Beranda</span></button><button className={page==='input'?'active':''} onClick={()=>setPage('input')}><ClipboardList/><span>Input</span></button><button className={page==='history'?'active':''} onClick={()=>setPage('history')}><History/><span>Riwayat</span></button><button className={page==='map'?'active':''} onClick={()=>setPage('map')}><MapPin/><span>Peta GPS</span></button><button className={page==='settings'?'active':''} onClick={()=>setPage('settings')}><Settings/><span>Admin</span></button></nav>
+  <nav><button className={page==='dashboard'?'active':''} onClick={()=>setPage('dashboard')}><LayoutDashboard/><span>Beranda</span></button><button className={page==='input'?'active':''} onClick={()=>setPage('input')}><ClipboardList/><span>Input</span></button><button className={page==='history'?'active':''} onClick={()=>setPage('history')}><History/><span>Riwayat</span></button><button className={page==='map'?'active':''} onClick={()=>setPage('map')}><MapPin/><span>Peta GPS</span></button><button className={page==='reports'?'active':''} onClick={()=>setPage('reports')}><ClipboardList/><span>Laporan</span></button><button className={page==='settings'?'active':''} onClick={()=>setPage('settings')}><Settings/><span>Admin</span></button></nav>
   </>}
  </div>
 }
