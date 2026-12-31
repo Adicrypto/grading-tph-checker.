@@ -154,3 +154,110 @@ nav button.active{color:#16834e}
  .form .stepper button{width:38px;height:40px}
  .form .stepper input{width:47px}
 }
+
+/* ===== BERANDA GRADING TPH V3 ===== */
+.v3-banner{
+  min-height:190px;
+  border-radius:20px;
+  padding:17px;
+  color:white;
+  background:
+    linear-gradient(90deg,rgba(9,35,24,.88),rgba(10,45,29,.28)),
+    url('/banner-kebun.jpg') center 48%/cover;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  box-shadow:0 8px 22px #15365b25;
+}
+.v3-banner-top,.v3-banner-bottom{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+}
+.v3-banner-top>span:first-child{
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:1px;
+}
+.v3-date{
+  font-size:10px;
+  background:#ffffff25;
+  padding:7px 9px;
+  border-radius:9px;
+}
+.v3-banner-bottom{margin-top:27px}
+.v3-banner-bottom small{font-size:10px;font-weight:800;letter-spacing:1px;color:#d9f4df}
+.v3-banner-bottom h1{font-size:25px;margin:5px 0}
+.v3-banner-bottom p{font-size:12px;margin:0;color:#e3eee6}
+.v3-sound{
+  width:43px;height:43px;border:1px solid #ffffff70;
+  border-radius:50%;background:#ffffff25;color:white;
+  display:grid;place-items:center;flex-shrink:0;
+}
+.v3-attendance{
+  display:flex;align-items:center;gap:11px;
+  background:white;border:1px solid var(--line);
+  border-radius:15px;padding:13px;margin-top:13px;
+  box-shadow:0 3px 12px #18395708;
+}
+.v3-attendance-icon{
+  width:42px;height:42px;border-radius:12px;
+  display:grid;place-items:center;
+  background:#e8f5ed;color:#16834e;
+}
+.v3-attendance-info{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.v3-attendance-info b{font-size:12px;color:#183957}
+.v3-attendance-info small{font-size:10px;color:#718096}
+.v3-active{font-size:9px;font-weight:900;color:#16834e;background:#e8f5ed;padding:7px;border-radius:8px}
+.v3-menu-section,.v3-summary{margin-top:20px}
+.v3-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
+.v3-section-heading h2{font-size:16px;color:#183957;margin:0}
+.v3-section-heading small{font-size:10px;color:#718096}
+.v3-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.v3-menu-card{
+  min-width:0;min-height:116px;padding:12px 5px;
+  border:1px solid var(--line);border-radius:15px;
+  background:white;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;gap:6px;
+  box-shadow:0 3px 12px #18395709;
+  cursor:pointer;font-family:inherit;
+}
+.v3-menu-card:active{transform:scale(.97)}
+.v3-menu-card>span{
+  width:42px;height:42px;border-radius:13px;
+  display:grid;place-items:center;
+}
+.v3-menu-card svg{width:22px;height:22px}
+.v3-menu-card b{font-size:10px;color:#233b52;text-align:center}
+.v3-menu-card small{font-size:8px;color:#8291a0;text-align:center}
+.v3-menu-card.blue>span{background:#eaf2ff;color:#2868c7}
+.v3-menu-card.green>span{background:#e8f5ed;color:#16834e}
+.v3-menu-card.orange>span{background:#fff1e5;color:#d47a25}
+.v3-menu-card.teal>span{background:#e5f6f5;color:#168c88}
+.v3-menu-card.purple>span{background:#f1ecff;color:#8055bd}
+.v3-menu-card.emerald>span{background:#e5f6eb;color:#15965a}
+.v3-summary{
+  background:white;border:1px solid var(--line);
+  border-radius:17px;padding:15px;
+  box-shadow:0 3px 12px #18395708;
+}
+.v3-summary-main{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.v3-summary-main>div{
+  background:#f1f5f9;border-radius:12px;padding:13px;
+}
+.v3-summary-main small{display:block;font-size:10px;color:#718096}
+.v3-summary-main b{display:block;font-size:25px;color:#15365b;margin-top:5px}
+.v3-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.v3-category{
+  display:flex;justify-content:space-between;align-items:center;
+  gap:5px;padding:10px;background:#f7f9fb;border-radius:10px;
+}
+.v3-category span{font-size:10px;color:#53677a}
+.v3-category b{font-size:14px;color:#16834e}
+.v3-recent{margin-top:15px}
+@media(max-width:360px){
+  .v3-menu-grid{gap:7px}
+  .v3-menu-card{min-height:108px}
+  .v3-menu-card b{font-size:9px}
+}

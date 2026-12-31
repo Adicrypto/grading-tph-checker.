@@ -261,11 +261,88 @@ const startAttendance=()=>{
   {attended&&!intro&&<>
   <header><div className="brand"><div className="brand-icon">🌴</div><div><b>GRADING TPH</b><small>CHECKER FIELD APP</small></div></div><div className="profile"><UserRound size={17}/><select value={checker} onChange={e=>setChecker(e.target.value)} aria-label="Pilih Checker">{checkers.map(n=><option key={n}>{n}</option>)}</select></div></header>
   <main>
-   {page==='dashboard'&&<><section className="hero"><div><span className="eyebrow">DASHBOARD CHECKER</span><h1>Halo, {checker} 👋</h1><p>Ringkasan pemeriksaan TPH milikmu.</p><span className="session-pill">● Sesi absensi aktif</span></div><div className="date-pill">{fmt(today())}</div></section>
-    <div className="stats"><div className="stat"><span>TPH diperiksa</span><b>{mine.filter(r=>r.date===today()).length}</b></div><div className="stat"><span>Total janjang</span><b>{mine.filter(r=>r.date===today()).reduce((s,r)=>s+r.total,0)}</b></div></div>
-    <button className="primary big" onClick={()=>setPage('input')}><Plus size={19}/> Input Grading TPH</button>
-    <section className="panel"><div className="panel-head"><h2>Aktivitas terbaru</h2><button className="link" onClick={()=>setPage('history')}>Lihat semua</button></div>{mine.slice(0,4).length?mine.slice(0,4).map(r=><RecordRow key={r.id} r={r}/>):<Empty text="Belum ada pemeriksaan. Mulai dengan input TPH pertama."/>}</section>
-   </>}
+   {page==='dashboard'&&<>
+<section className="v3-banner">
+  <div className="v3-banner-top">
+    <span>GRADING TPH CHECKER V3.0</span>
+    <span className="v3-date">{fmt(today())}</span>
+  </div>
+  <div className="v3-banner-bottom">
+    <div>
+      <small>SELAMAT BERTUGAS</small>
+      <h1>Halo, {checker} 👋</h1>
+      <p>Semoga pekerjaan hari ini lancar.</p>
+    </div>
+    <button className="v3-sound" onClick={()=>playStartupSound(sound)} aria-label="Putar suara sapaan">
+      {sound?<Volume2/>:<VolumeX/>}
+    </button>
+  </div>
+</section>
+
+<section className="v3-attendance">
+  <div className="v3-attendance-icon"><CalendarCheck/></div>
+  <div className="v3-attendance-info">
+    <b>Absensi Hari Ini</b>
+    <small>Checker: {checker}</small>
+    <small>{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</small>
+  </div>
+  <span className="v3-active">● AKTIF</span>
+</section>
+
+<section className="v3-menu-section">
+  <div className="v3-section-heading">
+    <h2>Menu Utama</h2>
+    <small>Pilih fitur aplikasi</small>
+  </div>
+  <div className="v3-menu-grid">
+    <button className="v3-menu-card blue" onClick={()=>setPage('input')}>
+      <span><Plus/></span><b>Input Grading</b><small>Periksa TPH</small>
+    </button>
+    <button className="v3-menu-card green" onClick={()=>setPage('history')}>
+      <span><ClipboardList/></span><b>Data Grading</b><small>Riwayat pemeriksaan</small>
+    </button>
+    <button className="v3-menu-card orange" onClick={()=>setPage('reports')}>
+      <span><UserRound/></span><b>Rekap Pemanen</b><small>Hasil per pemanen</small>
+    </button>
+    <button className="v3-menu-card teal" onClick={()=>setPage('map')}>
+      <span><MapPin/></span><b>Peta TPH</b><small>Lokasi pemeriksaan</small>
+    </button>
+    <button className="v3-menu-card purple" onClick={()=>setPage('reports')}>
+      <span><History/></span><b>Laporan</b><small>Rekap grading</small>
+    </button>
+    <button className="v3-menu-card emerald" onClick={exportCSV}>
+      <span><Download/></span><b>Ekspor Excel</b><small>Unduh data CSV</small>
+    </button>
+  </div>
+</section>
+
+<section className="v3-summary">
+  <div className="v3-section-heading">
+    <h2>Ringkasan Hari Ini</h2>
+    <small>{fmt(today())}</small>
+  </div>
+  <div className="v3-summary-main">
+    <div><small>TPH Diperiksa</small><b>{mine.filter(r=>r.date===today()).length}</b></div>
+    <div><small>Total Janjang</small><b>{mine.filter(r=>r.date===today()).reduce((sum,r)=>sum+r.total,0)}</b></div>
+  </div>
+  <div className="v3-category-grid">
+    {CATS.map((category,index)=>{
+      const amount=mine.filter(r=>r.date===today()).reduce((sum,r)=>sum+(r.counts?.[category]||0),0);
+      return <div className="v3-category" key={category}>
+        <span>{category}</span><b>{amount}</b>
+      </div>;
+    })}
+  </div>
+</section>
+
+<section className="panel v3-recent">
+  <div className="panel-head">
+    <h2>Aktivitas Terbaru</h2>
+    <button className="link" onClick={()=>setPage('history')}>Lihat semua</button>
+  </div>
+  {mine.slice(0,3).length?mine.slice(0,3).map(r=><RecordRow key={r.id} r={r}/>):<Empty text="Belum ada pemeriksaan. Mulai dengan input TPH pertama."/>}
+</section>
+</>}
    {page==='input'&&<><section className="page-title"><button className="back" onClick={()=>setPage('dashboard')}>‹</button><div><h1>Input Grading</h1><p>Catat hasil pemeriksaan satu TPH.</p></div></section>
     <section className="panel form">
      <h2>Identitas pemeriksaan</h2>
