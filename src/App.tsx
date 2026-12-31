@@ -1,3 +1,4 @@
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { getRecords, saveRecord, migrateRecords, deleteRecord, exportBackup, importBackup } from './db';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Geolocation } from '@capacitor/geolocation';
@@ -178,35 +179,32 @@ const handleImport=async(file:File)=>{
      setBusy(false);
    }
  }
- const exportCSV=()=>{
-   const rows=[['Tanggal','Jam','Checker','Pemanen','Afdeling','Blok','TPH',...CATS,'Total','Latitude','Longitude'],...mine.map(r=>[r.date,r.time,r.checker,r.harvester,r.afdeling,r.block,r.tph,...CATS.map(c=>r.counts[c]),r.total,r.lat??'',r.lng??''])]
-   const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n')
-   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`rekap-grading-${checker}-${today()}.csv`;a.click();URL.revokeObjectURL(a.href)
- }
- const playStartupSound=(enabled=true)=>{
-  if(!enabled)return;
+ const exportCSV=async()=>{
   try{
-    const Ctx=window.AudioContext||(window as any).webkitAudioContext;
-    if(!Ctx)return;
-    const context=new Ctx();
-    void context.resume();
-    [523,659,784].forEach((frequency,index)=>{
-      const oscillator=context.createOscillator();
-      const gain=context.createGain();
-      const time=context.currentTime+index*0.15;
-      oscillator.type='sine';
-      oscillator.frequency.value=frequency;
-      gain.gain.setValueAtTime(0.0001,time);
-      gain.gain.exponentialRampToValueAtTime(0.12,time+0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001,time+0.3);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(time);
-      oscillator.stop(time+0.32);
-    });
-    window.setTimeout(()=>{void context.close()},1600);
+    const rows=[['Tanggal','Jam','Checker','Pemanen','Afdeling','Blok','TPH',...CATS,'Total','Latitude','Longitude'],...mine.map(r=>[r.date,r.time,r.checker,r.harvester,r.afdeling,r.block,r.tph,...CATS.map(c=>r.counts[c]),r.total,r.lat??'',r.lng??''])]
+    const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n')
+    const filename=`rekap-grading-${checker}-${today()}.csv`
+    const saved=await Filesystem.writeFile({path:filename,data:'\ufeff'+csv,directory:Directory.Cache,encoding:Encoding.UTF8})
+    await Share.share({title:filename,text:'Rekap Grading TPH Checker - format CSV untuk Excel',url:saved.uri,dialogTitle:'Simpan atau bagikan rekap'})
+    setNotice('File rekap siap dibagikan atau disimpan.')
   }catch(error){
-    console.error('Suara pembuka gagal:',error);
+    console.error('Ekspor CSV gagal:',error)
+    setNotice('Ekspor gagal: '+String(error))
+  }
+}
+ const speakGreeting=async(enabled=true)=>{
+  if(!enabled)return;
+  const hour=new Date().getHours();
+  const greeting=hour>=4&&hour<11?'Selamat pagi':hour>=11&&hour<15?'Selamat siang':hour>=15&&hour<18?'Selamat sore':'Selamat malam';
+  try{
+    await TextToSpeech.stop();
+    await TextToSpeech.speak({
+      text:`${greeting}, ${checker}. Selamat bertugas. Semoga pekerjaan hari ini berjalan lancar.`,
+      lang:'id-ID',rate:0.9,pitch:1.0,volume:1.0,category:'ambient',queueStrategy:1
+    });
+  }catch(error){
+    console.error('Suara sapaan gagal:',error);
+    setNotice('Suara tidak tersedia. Periksa mesin Text-to-Speech Bahasa Indonesia di pengaturan Android.');
   }
 };
 
@@ -214,36 +212,19 @@ const toggleSound=()=>{
   setSound(current=>{
     const next=!current;
     localStorage.setItem('tph-sound',next?'on':'off');
-    if(next)playStartupSound(true);
+    if(next)void speakGreeting(true);
     return next;
   });
 };
 
-const startAttendance=()=>{
+const startAttendance=async()=>{
   localStorage.setItem('tph-attendance','active');
   setAttended(true);
-
-  const hour=new Date().getHours();
-  const greeting=hour>=4&&hour<11?'Selamat pagi':
-    hour>=11&&hour<15?'Selamat siang':
-    hour>=15&&hour<18?'Selamat sore':'Selamat malam';
-
   setNotice(`Absensi dimulai: ${checker}`);
-
-  if(sound&&'speechSynthesis' in window){
-    window.speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(
-      `${greeting}, ${checker}. Selamat bertugas. Semoga pekerjaan hari ini berjalan lancar.`
-    );
-    utterance.lang='id-ID';
-    utterance.rate=0.9;
-    utterance.pitch=1;
-    utterance.volume=1;
-    window.speechSynthesis.speak(utterance);
-  }
-}
- const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')}
- const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
+  if(sound)await speakGreeting(true);
+};
+const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')};
+const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
  const remove=async(rid:string)=>{
    if(!confirm('Hapus catatan pemeriksaan ini?'))return;
    try{
@@ -273,7 +254,7 @@ const startAttendance=()=>{
       <h1>Halo, {checker} 👋</h1>
       <p>Semoga pekerjaan hari ini lancar.</p>
     </div>
-    <button className="v3-sound" onClick={()=>playStartupSound(sound)} aria-label="Putar suara sapaan">
+    <button className="v3-sound" onClick={()=>void speakGreeting(sound)} aria-label="Putar suara sapaan">
       {sound?<Volume2/>:<VolumeX/>}
     </button>
   </div>
