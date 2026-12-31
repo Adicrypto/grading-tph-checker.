@@ -57,6 +57,13 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
  const total=useMemo(()=>CATS.reduce((s,c)=>s+counts[c],0),[counts])
  const mine=records.filter(r=>r.checker===checker)
  const gpsMine=mine.filter(r=>r.lat!=null&&r.lng!=null)
+ const todayLocal=()=>{
+  const d=new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ };
+ const todayAttendance=attendanceHistory.find(
+  item=>item.checker.toLowerCase()===checker.toLowerCase() && item.date===todayLocal() && item.status==='success'
+ );
  useEffect(()=>{
   const timer=window.setInterval(()=>setLiveClock(new Date()),1000);
   return ()=>window.clearInterval(timer);
@@ -359,7 +366,8 @@ const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind
   <div className="v3-attendance-info">
     <b>Absensi Hari Ini</b>
     <small>Checker: {checker}</small>
-    <small>{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</small>
+    <small>{liveClock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>
+    <small>Jam masuk: {todayAttendance?.time ?? '--:--:--'}</small>
   </div>
   <span className="v3-active">● AKTIF</span>
 </section>
