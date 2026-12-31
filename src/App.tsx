@@ -1,5 +1,6 @@
+import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
-import { getRecords, saveRecord, migrateRecords, deleteRecord, exportBackup, importBackup } from './db';
+import { getRecords, saveRecord, migrateRecords, deleteRecord, exportBackup, importBackup, getAttendance, saveAttendance, type AttendanceItem } from './db';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Geolocation } from '@capacitor/geolocation';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
@@ -28,8 +29,13 @@ export default function App(){
  const [harvesters,setHarvesters]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-harvesters')||'null')||DEFAULT_HARVESTERS)
  const [afdelings,setAfdelings]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-afdelings')||'null')||DEFAULT_AFD)
  const [blocks,setBlocks]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-blocks')||'null')||DEFAULT_BLOCKS)
- const [attended,setAttended]=useState(localStorage.getItem('tph-attendance')==='active')
+ const [attended,setAttended]=useState(false)
+ const [attendanceHistory,setAttendanceHistory]=useState<AttendanceItem[]>([])
+ const [biometryAvailable,setBiometryAvailable]=useState(false)
+ const [biometryChecked,setBiometryChecked]=useState(false)
+ const [checkerNameInput,setCheckerNameInput]=useState(localStorage.getItem('tph-checker')||'')
  const [intro,setIntro]=useState(sessionStorage.getItem('tph-intro-seen')!=='yes')
+ const [liveClock,setLiveClock]=useState(()=>new Date())
  const [sound,setSound]=useState(localStorage.getItem('tph-sound')!=='off')
  const [records,setRecords]=useState<RecordItem[]>([])
  const [recordsLoaded,setRecordsLoaded]=useState(false)
@@ -51,6 +57,10 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
  const total=useMemo(()=>CATS.reduce((s,c)=>s+counts[c],0),[counts])
  const mine=records.filter(r=>r.checker===checker)
  const gpsMine=mine.filter(r=>r.lat!=null&&r.lng!=null)
+ useEffect(()=>{
+  const timer=window.setInterval(()=>setLiveClock(new Date()),1000);
+  return ()=>window.clearInterval(timer);
+ },[])
  useEffect(()=>{localStorage.setItem('tph-checker',checker)},[checker])
  useEffect(()=>{localStorage.setItem('tph-checkers',JSON.stringify(checkers));localStorage.setItem('tph-harvesters',JSON.stringify(harvesters));localStorage.setItem('tph-afdelings',JSON.stringify(afdelings));localStorage.setItem('tph-blocks',JSON.stringify(blocks))},[checkers,harvesters,afdelings,blocks])
  useEffect(()=>{
@@ -68,6 +78,52 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
     }
   };
   void loadRecords();
+
+  const loadAttendance = async () => {
+    try {
+      const savedAttendance = await getAttendance();
+
+      if (active) {
+        setAttendanceHistory(savedAttendance);
+
+        const current = new Date();
+        const date = `${current.getFullYear()}-${String(current.getMonth()+1).padStart(2,'0')}-${String(current.getDate()).padStart(2,'0')}`;
+
+        const todayRecord = savedAttendance.find(
+          item =>
+            item.checker.toLowerCase() === checker.toLowerCase() &&
+            item.date === date &&
+            item.status === 'success'
+        );
+
+        setAttended(Boolean(todayRecord));
+
+        if (todayRecord) {
+          localStorage.setItem('tph-attendance', 'active');
+        } else {
+          localStorage.removeItem('tph-attendance');
+        }
+      }
+    } catch (error) {
+      console.error('Gagal memuat absensi:', error);
+      if (active) setNotice('Gagal memuat riwayat absensi.');
+    }
+  };
+
+  const checkBiometry = async () => {
+    try {
+      const result = await BiometricAuth.checkBiometry();
+      if (active) setBiometryAvailable(result.isAvailable);
+    } catch (error) {
+      console.error('Pemeriksaan biometrik gagal:', error);
+      if (active) setBiometryAvailable(false);
+    } finally {
+      if (active) setBiometryChecked(true);
+    }
+  };
+
+  void loadAttendance();
+  void checkBiometry();
   return ()=>{active=false};
 },[])
 const handleBackup=async()=>{
@@ -101,8 +157,10 @@ const handleImport=async(file:File)=>{
     const data=JSON.parse(await file.text());
     const count=await importBackup(data);
     const saved=await getRecords();
+    const savedAttendance=await getAttendance();
     setRecords(saved as RecordItem[]);
-    setNotice(`${count} catatan backup berhasil diproses.`);
+    setAttendanceHistory(savedAttendance);
+    setNotice(`${count} catatan grading dan ${savedAttendance.length} riwayat absensi berhasil diproses.`);
   }catch(error){
     console.error(error);
     setNotice('Impor gagal. Periksa file backup.');
@@ -238,7 +296,7 @@ const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind
  }
  return <div className="app">
   {intro&&<div className="splash"><div className="splash-mark"><Sprout size={58}/></div><div className="splash-title">GRADING TPH</div><div className="splash-sub">CHECKER</div><p>PALM OIL HARVEST GRADING SYSTEM</p><strong>Created by Adi Plasma Checker</strong><small>VERSION 2.0</small><button className="primary splash-enter" onClick={()=>{setIntro(false);sessionStorage.setItem('tph-intro-seen','yes');if(sound)void speakGreeting(true);}}>Masuk Aplikasi <Volume2 size={17}/></button><button className="splash-mute" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} Suara pembuka {sound?'aktif':'mati'}</button></div>}
-  {!attended&& !intro&&<div className="attendance-screen"><div className="attendance-card"><div className="splash-mark small-mark"><CalendarCheck size={35}/></div><span className="eyebrow">ABSENSI HARIAN</span><h1>Mulai bertugas</h1><p>Masukkan identitas checker sebelum melakukan pemeriksaan.</p><label>Nama Checker</label><select value={checker} onChange={e=>setChecker(e.target.value)}>{checkers.map(n=><option key={n}>{n}</option>)}</select><div className="attendance-date">{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div><button className="primary big" onClick={startAttendance}>Mulai Absensi</button></div></div>}
+  {!attended&& !intro&&<div className="attendance-screen"><div className="attendance-card"><div className="splash-mark small-mark"><CalendarCheck size={35}/></div><span className="eyebrow">ABSENSI HARIAN</span><h1>Mulai bertugas</h1><p>Masukkan identitas checker sebelum melakukan pemeriksaan.</p><label>Nama Checker</label><input type="text" value={checkerNameInput} onChange={e=>setCheckerNameInput(e.target.value)} placeholder="Masukkan nama Checker" autoComplete="name"/><div className="attendance-date">{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div><button className="primary big" onClick={startAttendance}>Mulai Absensi</button></div></div>}
   {attended&&!intro&&<>
   <header><div className="brand"><div className="brand-icon">🌴</div><div><b>GRADING TPH</b><small>CHECKER FIELD APP</small></div></div><div className="profile"><UserRound size={17}/><select value={checker} onChange={e=>setChecker(e.target.value)} aria-label="Pilih Checker">{checkers.map(n=><option key={n}>{n}</option>)}</select></div></header>
   <main>
@@ -246,7 +304,11 @@ const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind
 <section className="v3-banner">
   <div className="v3-banner-top">
     <span>GRADING TPH CHECKER V3.0</span>
-    <span className="v3-date">{fmt(today())}</span>
+    <span className="v3-date">
+          {liveClock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+          <br/>
+          {liveClock.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})} WITA
+        </span>
   </div>
   <div className="v3-banner-bottom">
     <div>
