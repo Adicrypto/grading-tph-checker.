@@ -13,7 +13,7 @@ import Reports from './Reports';
 type Category = 'Mentah'|'Matang'|'Lewat matang'|'Busuk'|'Tangkai panjang'
 type RecordItem = {id:string;checker:string;harvester:string;date:string;time:string;afdeling:string;block:string;tph:string;counts:Record<Category,number>;total:number;lat?:number;lng?:number;accuracy?:number;photo?:string;originalPhoto?:string;photoTime?:string;source:'camera'|'gallery';sync:'local'}
 const CATS:Category[]=['Mentah','Matang','Lewat matang','Busuk','Tangkai panjang']
-const DEFAULT_CHECKERS=['Adi','Checker 2','Checker 3']
+const DEFAULT_CHECKERS:string[]=[]
 const DEFAULT_HARVESTERS=['Pemanen 1','Pemanen 2','Pemanen 3','Pemanen 4','Pemanen 5']
 const DEFAULT_AFD=['AE','AF','AG']
 const DEFAULT_BLOCKS=['A-01','A-02','A-03','A-04','A-05']
@@ -24,8 +24,8 @@ const fmt=(d:string)=>new Date(d+'T00:00:00').toLocaleDateString('id-ID',{day:'2
 const id=()=>crypto.randomUUID?.()||String(Date.now())+Math.random()
 
 export default function App(){
- const [checker,setChecker]=useState(localStorage.getItem('tph-checker')||'Adi')
- const [checkers,setCheckers]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-checkers')||'null')||DEFAULT_CHECKERS)
+ const [checker,setChecker]=useState('')
+ const [checkers,setCheckers]=useState<string[]>([])
  const [harvesters,setHarvesters]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-harvesters')||'null')||DEFAULT_HARVESTERS)
  const [afdelings,setAfdelings]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-afdelings')||'null')||DEFAULT_AFD)
  const [blocks,setBlocks]=useState<string[]>(()=>JSON.parse(localStorage.getItem('tph-blocks')||'null')||DEFAULT_BLOCKS)
@@ -33,7 +33,7 @@ export default function App(){
  const [attendanceHistory,setAttendanceHistory]=useState<AttendanceItem[]>([])
  const [biometryAvailable,setBiometryAvailable]=useState(false)
  const [biometryChecked,setBiometryChecked]=useState(false)
- const [checkerNameInput,setCheckerNameInput]=useState(localStorage.getItem('tph-checker')||'')
+ const [checkerNameInput,setCheckerNameInput]=useState('')
  const [intro,setIntro]=useState(sessionStorage.getItem('tph-intro-seen')!=='yes')
  const [liveClock,setLiveClock]=useState(()=>new Date())
  const [sound,setSound]=useState(localStorage.getItem('tph-sound')!=='off')
@@ -89,20 +89,10 @@ const [previewPhoto,setPreviewPhoto]=useState<string|null>(null)
         const current = new Date();
         const date = `${current.getFullYear()}-${String(current.getMonth()+1).padStart(2,'0')}-${String(current.getDate()).padStart(2,'0')}`;
 
-        const todayRecord = savedAttendance.find(
-          item =>
-            item.checker.toLowerCase() === checker.toLowerCase() &&
-            item.date === date &&
-            item.status === 'success'
-        );
-
-        setAttended(Boolean(todayRecord));
-
-        if (todayRecord) {
-          localStorage.setItem('tph-attendance', 'active');
-        } else {
-          localStorage.removeItem('tph-attendance');
-        }
+        // Sesi baru wajib melewati verifikasi biometrik.
+        // Riwayat absensi lama tetap disimpan.
+        setAttended(false);
+        localStorage.removeItem('tph-attendance');
       }
     } catch (error) {
       console.error('Gagal memuat absensi:', error);
@@ -250,14 +240,14 @@ const handleImport=async(file:File)=>{
     setNotice('Ekspor gagal: '+String(error))
   }
 }
- const speakGreeting=async(enabled=true)=>{
+ const speakGreeting=async(enabled=true,checkerName=checker)=>{
   if(!enabled)return;
   const hour=new Date().getHours();
   const greeting=hour>=4&&hour<11?'Selamat pagi':hour>=11&&hour<15?'Selamat siang':hour>=15&&hour<18?'Selamat sore':'Selamat malam';
   try{
     await TextToSpeech.stop();
     await TextToSpeech.speak({
-      text:`${greeting}, ${checker}. Selamat bertugas. Semoga pekerjaan hari ini berjalan lancar.`,
+      text:`${greeting}, ${checkerName}. Selamat bertugas. Semoga pekerjaan hari ini berjalan lancar.`,
       lang:'id-ID',rate:0.9,pitch:1.0,volume:1.0,category:'ambient',queueStrategy:1
     });
   }catch(error){
@@ -276,10 +266,52 @@ const toggleSound=()=>{
 };
 
 const startAttendance=async()=>{
-  localStorage.setItem('tph-attendance','active');
-  setAttended(true);
-  setNotice(`Absensi dimulai: ${checker}`);
-  if(sound)await speakGreeting(true);
+  const name=checkerNameInput.trim();
+  if(!name){
+    setNotice('Masukkan nama Checker terlebih dahulu.');
+    return;
+  }
+  try{
+    const availability=await BiometricAuth.checkBiometry();
+    if(!availability.isAvailable){
+      setNotice('Biometrik tidak tersedia. Periksa pengaturan keamanan HP.');
+      return;
+    }
+    await BiometricAuth.authenticate({
+      reason:'Verifikasi biometrik untuk absensi masuk',
+      cancelTitle:'Batal',
+      allowDeviceCredential:false,
+      androidTitle:'Absensi Checker',
+      androidSubtitle:'Verifikasi sidik jari atau wajah',
+      androidConfirmationRequired:false,
+      androidBiometryStrength:0
+    });
+    const now=new Date();
+    const date=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    const time=now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+    const existing=attendanceHistory.find(item=>item.checker.toLowerCase()===name.toLowerCase() && item.date===date && item.status==='success');
+    if(!existing){
+      const item:AttendanceItem={
+        id:`${date}::${name.toLowerCase()}`,
+        checker:name,date,time,timestamp:now.getTime(),
+        method:'biometric',status:'success'
+      };
+      await saveAttendance(item);
+      setAttendanceHistory(prev=>[...prev,item]);
+    }
+    setChecker(name);
+    setCheckerNameInput(name);
+    localStorage.setItem('tph-checker',name);
+    localStorage.setItem('tph-attendance','active');
+    setAttended(true);
+    setNotice(existing?`Verifikasi berhasil. Jam masuk tercatat pukul ${existing.time}.`:`Absensi berhasil. Jam masuk ${time}.`);
+    if(sound) await speakGreeting(true,name);
+  }catch(error){
+    console.error('Verifikasi biometrik gagal:',error);
+    setAttended(false);
+    localStorage.removeItem('tph-attendance');
+    setNotice('Verifikasi biometrik gagal atau dibatalkan. Absensi tidak dicatat.');
+  }
 };
 const endAttendance=()=>{localStorage.removeItem('tph-attendance');setAttended(false);setNotice('Sesi absensi diakhiri.')};
 const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind==='checker'?'Checker':kind==='harvester'?'Pemanen':kind==='afdeling'?'Afdeling':'Blok';const value=prompt(`Nama ${label} baru:`)?.trim();if(!value)return;const setter=kind==='checker'?setCheckers:kind==='harvester'?setHarvesters:kind==='afdeling'?setAfdelings:setBlocks;setter(prev=>prev.includes(value)?prev:[...prev,value]);setNotice(`${label} ditambahkan.`)}
@@ -295,15 +327,15 @@ const addItem=(kind:'checker'|'harvester'|'afdeling'|'block')=>{const label=kind
    }
  }
  return <div className="app">
-  {intro&&<div className="splash"><div className="splash-mark"><Sprout size={58}/></div><div className="splash-title">GRADING TPH</div><div className="splash-sub">CHECKER</div><p>PALM OIL HARVEST GRADING SYSTEM</p><strong>Created by Adi Plasma Checker</strong><small>VERSION 2.0</small><button className="primary splash-enter" onClick={()=>{setIntro(false);sessionStorage.setItem('tph-intro-seen','yes');if(sound)void speakGreeting(true);}}>Masuk Aplikasi <Volume2 size={17}/></button><button className="splash-mute" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} Suara pembuka {sound?'aktif':'mati'}</button></div>}
+  {intro&&<div className="splash"><div className="splash-mark"><Sprout size={58}/></div><div className="splash-title">GRADING TPH</div><div className="splash-sub">CHECKER</div><p>PALM OIL HARVEST GRADING SYSTEM</p><strong>Created by Adi Plasma Checker</strong><small>VERSION 2.1</small><button className="primary splash-enter" onClick={()=>{setIntro(false);sessionStorage.setItem('tph-intro-seen','yes');}}>Masuk Aplikasi <Volume2 size={17}/></button><button className="splash-mute" onClick={()=>{setSound(v=>{localStorage.setItem('tph-sound',v?'off':'on');return !v})}}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} Suara pembuka {sound?'aktif':'mati'}</button></div>}
   {!attended&& !intro&&<div className="attendance-screen"><div className="attendance-card"><div className="splash-mark small-mark"><CalendarCheck size={35}/></div><span className="eyebrow">ABSENSI HARIAN</span><h1>Mulai bertugas</h1><p>Masukkan identitas checker sebelum melakukan pemeriksaan.</p><label>Nama Checker</label><input type="text" value={checkerNameInput} onChange={e=>setCheckerNameInput(e.target.value)} placeholder="Masukkan nama Checker" autoComplete="name"/><div className="attendance-date">{new Date().toLocaleString('id-ID',{dateStyle:'full',timeStyle:'short'})}</div><button className="primary big" onClick={startAttendance}>Mulai Absensi</button></div></div>}
   {attended&&!intro&&<>
-  <header><div className="brand"><div className="brand-icon">🌴</div><div><b>GRADING TPH</b><small>CHECKER FIELD APP</small></div></div><div className="profile"><UserRound size={17}/><select value={checker} onChange={e=>setChecker(e.target.value)} aria-label="Pilih Checker">{checkers.map(n=><option key={n}>{n}</option>)}</select></div></header>
+  <header><div className="brand"><div className="brand-icon">🌴</div><div><b>GRADING TPH</b><small>CHECKER FIELD APP</small></div></div><div className="profile"><UserRound size={17}/><span>{checker}</span></div></header>
   <main>
    {page==='dashboard'&&<>
 <section className="v3-banner">
   <div className="v3-banner-top">
-    <span>GRADING TPH CHECKER V3.0</span>
+    <span>GRADING TPH CHECKER V2.1</span>
     <span className="v3-date">
           {liveClock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
           <br/>
